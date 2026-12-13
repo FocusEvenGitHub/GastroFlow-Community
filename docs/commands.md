@@ -100,4 +100,4 @@ Docker Compose reads `COMPOSE_FILE` from `.env`, so every `docker compose …` c
 | `docker compose exec web vendor/bin/php-cs-fixer fix --dry-run --diff` | Code-style check (PSR-12); without `--dry-run --diff` it applies the fixes. |
 | `composer start` | `php -S 0.0.0.0:80 -t public` — built-in server, without Docker. |
 
-CI (`.github/workflows/ci.yml`) runs `composer validate --strict` → `composer audit` → PHPStan → PHP-CS-Fixer → PHPUnit (Unit, then Integration on a database built from scratch) → Playwright, on every push and pull request to `master`.
+CI (`.github/workflows/ci.yml`) runs `composer validate --strict` → `composer audit` → PHPStan → PHP-CS-Fixer → PHPUnit (Unit, then Integration on a database built from scratch) → Playwright, on every push and pull request to `master`. Advisories that `composer audit` deliberately ignores are listed, each with its reason, in `composer.json` › `config.audit.ignore` (spec 091).

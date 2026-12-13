@@ -5,6 +5,9 @@
 ### Novidades
 - **"Aparece na Cozinha" em cada item do cardápio** (issue #80): a tela da Cozinha mostrava só os itens de "Pratos Principais" e "Adicionais", então um pedido com outro item (ex.: cartela de ovos para viagem) chegava sem ele no cartão. Agora cada item tem o switch "Aparece na Cozinha" no Admin (no formulário e num botão no card, com o aviso "Fora da cozinha" quando desligado), e a cozinha aberta se atualiza sozinha quando ele muda. Ao atualizar, a migration `023_menu_item_show_in_kitchen.sql` liga os itens de Pratos Principais e Adicionais, então a tela continua igual até alguém mexer; item novo vem ligado só em Pratos Principais. Rode `bin/migrate` (em produção, o serviço `migrate` faz isso). Os resumos de pratos e ingredientes não mudam (spec 087).
 
+### Correções
+- **Mensagem ao remover o único item do pedido**: no "Editar Pedido" da cozinha, apagar o único item de um pedido continua bloqueado, mas a mensagem dizia só para excluir o pedido inteiro. Agora ela explica que, para trocar o item, é preciso adicionar o novo item primeiro e depois remover o antigo, e que para desistir do pedido se usa "Cancelar Pedido" (spec 090).
+
 ### Documentação
 - **Endereço novo do repositório**: o GitHub do projeto passou a ser `FocusEvenGitHub/GastroFlow-Community`. README, `docs/installation.md`, `docs/upgrading.md`, `docs/security.md`, SECURITY, SUPPORT, CONTRIBUTING, os modelos de issue e a página `/api/docs` apontam para ele. O `git clone` da instalação passa a dizer o nome da pasta (`… GastroFlow-Community.git GastroFlow`), para a pasta continuar `GastroFlow`, como o resto dos docs supõe. Quem já instalou não precisa fazer nada: o endereço antigo redireciona; quem quiser pode rodar `git remote set-url origin https://github.com/FocusEvenGitHub/GastroFlow-Community.git`. Os links antigos do CHANGELOG e das specs ficam como estão, por serem registro histórico (spec 088).
 

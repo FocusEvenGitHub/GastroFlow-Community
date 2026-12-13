@@ -107,7 +107,7 @@ None.
 - [x] Technical decision in `docs/technical-decisions.md`
 - [x] `docs/commands.md` mentions where the ignored advisories are listed
 - [x] CHANGELOG entry ("Não lançado" › Qualidade)
-- [ ] AC3 observed in CI
+- [x] AC3 observed in CI
 
 ## Implementation log
 
@@ -120,3 +120,4 @@ Run in the `gastroflow-web` image (Composer 2.11.1, PHP 8.2.35), against this br
 - `composer validate --strict` → `./composer.json is valid`, exit 0 (AC2).
 - `composer audit --locked --no-interaction` → `Found 2 ignored security vulnerability advisories affecting 1 package`, each with its "Ignore reason", exit 0 (AC1).
 - Before the change, the same command exited 1 with both advisories as findings.
+- AC3: CI on PR #87 (run 49178932687) passed the `test` job in 2m16s, audit step included.

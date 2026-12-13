@@ -38,5 +38,13 @@
     "phpunit/phpunit": "^11.0",
     "phpstan/phpstan": "^2.2",
     "friendsofphp/php-cs-fixer": "^3.95"
+  },
+  "config": {
+    "audit": {
+      "ignore": {
+        "PKSA-f7y1-63y2-26n7": "spec 091: Carbon isoFormat()/translatedFormat() are never called; no 2.x fix exists and illuminate 10 requires Carbon 2. Remove when Illuminate is upgraded.",
+        "PKSA-4m8w-st5d-6d84": "spec 091: CarbonInterval::fromString() is never called; no 2.x fix exists and illuminate 10 requires Carbon 2. Remove when Illuminate is upgraded."
+      }
+    }
   }
 }

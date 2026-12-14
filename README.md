@@ -132,7 +132,7 @@ Five picks that best represent how this project trades things off — the full l
 
 ## Roadmap
 
-Current release: **`v2.0.0`** — GastroFlow Community 2.0, the first stable release: every item of the v2.0 Verification Matrix (installation, authentication, ordering, kitchen, printing, reports, jobs, recovery, offline operation, upgrade, quality, documentation) passed against `v2.0.0-rc.1`. Next: Community 2.x maintenance.
+Current release: **`v2.0.1`** — the first Community 2.x maintenance release (per-item "Aparece na Cozinha" switch, clearer message when removing an order's only item), on top of `v2.0.0`, the first stable release: every item of the v2.0 Verification Matrix (installation, authentication, ordering, kitchen, printing, reports, jobs, recovery, offline operation, upgrade, quality, documentation) passed against `v2.0.0-rc.1`. Next: Community 2.x maintenance.
 
 What shipped and when: [`CHANGELOG.md`](CHANGELOG.md). What's planned: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

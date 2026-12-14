@@ -8,6 +8,9 @@
 ### Documentação
 - **Endereço novo do repositório**: o GitHub do projeto passou a ser `FocusEvenGitHub/GastroFlow-Community`. README, `docs/installation.md`, `docs/upgrading.md`, `docs/security.md`, SECURITY, SUPPORT, CONTRIBUTING, os modelos de issue e a página `/api/docs` apontam para ele. O `git clone` da instalação passa a dizer o nome da pasta (`… GastroFlow-Community.git GastroFlow`), para a pasta continuar `GastroFlow`, como o resto dos docs supõe. Quem já instalou não precisa fazer nada: o endereço antigo redireciona; quem quiser pode rodar `git remote set-url origin https://github.com/FocusEvenGitHub/GastroFlow-Community.git`. Os links antigos do CHANGELOG e das specs ficam como estão, por serem registro histórico (spec 088).
 
+### Correções
+- **Mensagem ao remover o único item do pedido**: no "Editar Pedido" da cozinha, apagar o único item de um pedido continua bloqueado, mas a mensagem dizia só para excluir o pedido inteiro. Agora ela explica que, para trocar o item, é preciso adicionar o novo item primeiro e depois remover o antigo, e que para desistir do pedido se usa "Cancelar Pedido" (spec 090).
+
 ### Qualidade
 - **CI volta a passar com as falhas publicadas no Carbon**: em 2026-12-02 saíram duas falhas de lentidão no `nesbot/carbon`, a biblioteca de datas usada pelo banco de dados, e desde então o `composer audit` reprovava todo PR. Nenhuma versão 2.x do Carbon tem correção, e o `illuminate/database` 10 só aceita o Carbon 2. Como as funções afetadas não são chamadas pelo GastroFlow nem pelo Eloquent, as duas falhas passam a ser ignoradas no audit, com o motivo registrado no `composer.json`. Qualquer falha nova continua reprovando o CI. O ignore sai quando o Illuminate for atualizado. Nada muda na instalação nem no funcionamento (spec 091).
 

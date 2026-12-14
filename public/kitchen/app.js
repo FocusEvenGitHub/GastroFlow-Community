@@ -450,7 +450,7 @@ function kitchenApp() {
         async removeItemFromModal(itemId) {
             if (!this.editingOrder || this.removingItemId !== null) return;
             if (this.editingOrder.items.length <= 1) {
-                this.showMessage('Não é possível remover o último item. Exclua o pedido inteiro.', 'warning');
+                this.showMessage('Este é o único item do pedido. Para trocar, adicione o novo item primeiro e depois remova este. Para desistir do pedido, use Cancelar Pedido.', 'warning');
                 return;
             }
             this.removingItemId = itemId;

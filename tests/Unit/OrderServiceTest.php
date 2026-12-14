@@ -96,4 +96,23 @@ class OrderServiceTest extends TestCase
             ['order.updated', ['order_id' => 7]],
         ], $calls);
     }
+
+    public function testRemovingTheLastItemExplainsHowToSwapIt(): void
+    {
+        $orderRepo = $this->createMock(OrderRepository::class);
+        $orderRepo->method('removeOrderItem')->willReturn(false);
+
+        $service = new OrderService(
+            $orderRepo,
+            $this->createMock(PrintService::class),
+            $this->createMock(JobService::class),
+            $this->createMock(EventPublisher::class),
+            $this->createMock(AuditLogger::class)
+        );
+
+        // Spec 090: a mensagem precisa dizer como trocar o item, não só mandar cancelar.
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('adicione o novo item primeiro e depois remova este');
+        $service->removeOrderItem(7, 1);
+    }
 }

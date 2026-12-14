@@ -129,7 +129,7 @@ class OrderService
     {
         $removed = $this->orderRepo->removeOrderItem($orderId, $itemId);
         if (!$removed) {
-            throw new \DomainException('Não é possível remover o último item do pedido. Cancele o pedido inteiro.');
+            throw new \DomainException('Este é o único item do pedido. Para trocar, adicione o novo item primeiro e depois remova este. Para desistir do pedido, use Cancelar Pedido.');
         }
         $this->events->publish('order.updated', ['order_id' => $orderId]);
     }

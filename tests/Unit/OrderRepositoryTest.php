@@ -69,8 +69,17 @@ class OrderRepositoryTest extends TestCase
             $table->date('business_date');
             $table->string('customer_name', 100)->nullable();
             $table->string('status')->default('pending');
+            $table->decimal('change_amount', 10, 2)->nullable();
+            $table->boolean('fiscal_requested')->default(false);
             $table->timestamps();
             $table->unique(['business_date', 'order_number']);
+        });
+
+        Db::schema()->create('order_payments', function ($table) {
+            $table->id();
+            $table->unsignedBigInteger('order_id');
+            $table->string('method', 20);
+            $table->decimal('amount', 10, 2);
         });
 
         Db::schema()->create('order_items', function ($table) {

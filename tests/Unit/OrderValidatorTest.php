@@ -325,4 +325,50 @@ class OrderValidatorTest extends TestCase
     {
         $this->assertTrue((new OrderValidator())->validateOrderUpdate(['customer_name' => 'Ana']));
     }
+
+    // ── Payment (spec 092) ──
+
+    /** @param array<string, mixed> $extra */
+    private static function create(array $extra): bool
+    {
+        return (new OrderValidator())->validateOrderData(['items' => [['id' => 1, 'quantity' => 1]]] + $extra);
+    }
+
+    public function testValidPaymentsAndFiscalFlagPass(): void
+    {
+        $this->assertTrue(self::create([
+            'payments' => [['method' => 'cash', 'amount' => 50], ['method' => 'pix', 'amount' => '12.5']],
+            'fiscal_requested' => true,
+        ]));
+    }
+
+    /** @return array<string, array{0: array<string, mixed>}> */
+    public static function invalidPaymentShapes(): array
+    {
+        return [
+            'unknown method' => [['payments' => [['method' => 'boleto', 'amount' => 10]]]],
+            'zero amount' => [['payments' => [['method' => 'cash', 'amount' => 0]]]],
+            'three decimals' => [['payments' => [['method' => 'cash', 'amount' => 1.234]]]],
+            'eleven entries' => [['payments' => array_fill(0, 11, ['method' => 'pix', 'amount' => 1])]],
+            'empty list' => [['payments' => []]],
+            'not a list' => [['payments' => ['method' => 'cash', 'amount' => 10]]],
+            'missing amount' => [['payments' => [['method' => 'cash']]]],
+            'fiscal flag as text' => [['fiscal_requested' => '1']],
+        ];
+    }
+
+    /** @param array<string, mixed> $extra */
+    #[DataProvider('invalidPaymentShapes')]
+    public function testInvalidPaymentShapeIsRejected(array $extra): void
+    {
+        $this->assertFalse(self::create($extra));
+    }
+
+    public function testPaymentUpdateAcceptsAnEmptyListAndRequiresTheField(): void
+    {
+        $this->assertTrue((new OrderValidator())->validatePaymentUpdate(['payments' => []]));
+        $this->assertTrue((new OrderValidator())->validatePaymentUpdate(['payments' => [['method' => 'debit_card', 'amount' => '37.50']]]));
+        $this->assertFalse((new OrderValidator())->validatePaymentUpdate([]));
+        $this->assertFalse((new OrderValidator())->validatePaymentUpdate(['payments' => null]));
+    }
 }

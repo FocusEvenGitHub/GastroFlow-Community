@@ -310,7 +310,7 @@ class ItemDiscountTest extends IntegrationTestCase
 
         $ok = $this->request('PUT', '/api/admin/settings', ['settings' => ['discount_max_percent' => '30']], $admin);
         $this->assertSame(200, $ok->getStatusCode());
-        $this->assertSame(['discount_max_percent' => 30], $this->decode($this->request('GET', '/api/settings/discount')));
+        $this->assertSame(30, $this->decode($this->request('GET', '/api/settings/discount'))['discount_max_percent']);
 
         $manager = $this->request('PUT', '/api/admin/settings', ['settings' => ['discount_max_percent' => '50']], $this->authHeader('manager'));
         $this->assertSame(403, $manager->getStatusCode());

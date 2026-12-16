@@ -21,7 +21,7 @@ class SettingsController
      * and never pruned, so an unlisted key (e.g. a future certificate password or CSC) must
      * never land there by default. Add a key here only if its value is never a secret.
      */
-    private const AUDITABLE_KEYS = ['restaurant_name', 'printer_ip', 'printer_port', 'discount_max_percent', 'print_logo'];
+    private const AUDITABLE_KEYS = ['restaurant_name', 'printer_ip', 'printer_port', 'discount_max_percent', 'print_logo', 'payment_required'];
     private const REDACTED = '[REDACTED]';
 
     public function __construct(
@@ -63,7 +63,11 @@ class SettingsController
     {
         $raw = Setting::getValue('discount_max_percent');
         $max = ($raw !== null && is_numeric($raw)) ? max(0.0, min(100.0, (float) $raw)) : 100.0;
-        $response->getBody()->write(json_encode(['discount_max_percent' => $max]));
+        $response->getBody()->write(json_encode([
+            'discount_max_percent' => $max,
+            // Pagamento obrigatório (spec 092): o caixa já lê esta rota ao abrir.
+            'payment_required'     => Setting::getValue('payment_required') === '1',
+        ]));
         return $response->withHeader('Content-Type', 'application/json');
     }
 

@@ -7,7 +7,8 @@ function settingsApp() {
             // Desconto máximo por item, em % (spec 058). 0 desativa.
             discount_max_percent: '100',
             // "Imprimir a logo no cupom" (spec 075). Sem a linha no banco = ligado.
-            print_logo: true
+            print_logo: true,
+            payment_required: false
         },
         // Vem do servidor (spec 066): a logo enviada fica em /uploads, a padrão em /assets/img.
         logoUrl: '',
@@ -46,6 +47,7 @@ function settingsApp() {
                     this.form.printer_port = data.settings.printer_port || '9100';
                     this.form.discount_max_percent = data.settings.discount_max_percent ?? '100';
                     this.form.print_logo = data.settings.print_logo !== '0';
+                    this.form.payment_required = data.settings.payment_required === '1';
                 }
                 this.logoProblem = (data && data.logo_problem) || '';
                 // Date.now() fura o cache do navegador depois de um upload.
@@ -69,7 +71,8 @@ function settingsApp() {
                             printer_port: this.form.printer_port,
                             // Aceita vírgula ("12,5"); o servidor só aceita ponto.
                             discount_max_percent: String(this.form.discount_max_percent ?? '').trim().replace(',', '.'),
-                            print_logo: this.form.print_logo ? '1' : '0'
+                            print_logo: this.form.print_logo ? '1' : '0',
+                            payment_required: this.form.payment_required ? '1' : '0'
                         }
                     }
                 });

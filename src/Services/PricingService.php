@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\InvalidDiscountException;
+use App\InvalidPaymentException;
 use App\Models\MenuItem;
 use App\Money;
 
@@ -168,6 +169,42 @@ class PricingService
     {
         $text = number_format($hundredths / 100, 2, ',', '');
         return rtrim(rtrim($text, '0'), ',');
+    }
+
+    // ── Payment (spec 092) ──
+    //
+    // The rules NF-F7 applies to an NFC-e's payment group (its R-35), so a
+    // payment valid here is valid there: the sum covers the total, only cash
+    // gives change, and the change is at most R$ 300.000,00.
+
+    private const MAX_CHANGE_CENTS = 30_000_000;
+
+    /**
+     * Change owed for a payment of $total, or InvalidPaymentException.
+     *
+     * @param iterable<array{method: string, amount: Money}> $payments
+     */
+    public function paymentChange(Money $total, iterable $payments): Money
+    {
+        $paid = Money::zero();
+        $cash = Money::zero();
+        foreach ($payments as $payment) {
+            $paid = $paid->plus($payment['amount']);
+            if ($payment['method'] === 'cash') {
+                $cash = $cash->plus($payment['amount']);
+            }
+        }
+        if ($total->isGreaterThan($paid)) {
+            throw new InvalidPaymentException('O pagamento não cobre o total do pedido.');
+        }
+        $change = $paid->minus($total);
+        if ($change->isGreaterThan($cash)) {
+            throw new InvalidPaymentException('Só pagamento em dinheiro pode ter troco.');
+        }
+        if ($change->isGreaterThan(Money::fromCents(self::MAX_CHANGE_CENTS))) {
+            throw new InvalidPaymentException('O troco não pode passar de R$ 300.000,00.');
+        }
+        return $change;
     }
 
     /**

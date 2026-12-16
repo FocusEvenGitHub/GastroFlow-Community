@@ -10,8 +10,9 @@ use Psr\Log\LoggerInterface;
 /**
  * The only place that talks to NF-F7, the external fiscal service (spec 084).
  *
- * Today it knows one call, the connectivity test. Nothing in the order, kitchen or printing
- * paths uses this class: a fiscal failure can't lose an order because no order touches it.
+ * Today it knows one call, the connectivity test, behind the admin status route and, since
+ * spec 092, the cashier's public "Nota fiscal" check. Order creation only reads
+ * isConfigured(), which makes no request: a fiscal failure can't lose an order.
  */
 class Nff7Client
 {
@@ -35,6 +36,14 @@ class Nff7Client
         ?callable $transport = null,
     ) {
         $this->transport = $transport ?? self::curlGet(...);
+    }
+
+    /**
+     * Both NF_F7_URL and NF_F7_API_KEY are set (spec 092). Configuration only: no request.
+     */
+    public function isConfigured(): bool
+    {
+        return $this->settings->getNff7Url() !== null && $this->settings->getNff7ApiKey() !== null;
     }
 
     /**

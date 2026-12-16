@@ -19,6 +19,22 @@ function cashierApp() {
         // marcar "para viagem" dando uma última chance de revisar os itens.
         confirmingOrder: false,
         printTicket: true,
+        // Pagamento no modal de confirmação (spec 092): [{ uid, method, amountText }].
+        payments: [],
+        paymentAdding: false,
+        paymentRequired: false, // Admin › "Exigir forma de pagamento no caixa"
+        // Switch "Nota fiscal" (spec 092): só com o serviço fiscal conectado; começa
+        // desligado e lembra a escolha neste computador.
+        fiscalAvailable: false,
+        fiscalRequested: GF.readSetting('cashierFiscalRequested') === '1',
+        PAYMENT_METHODS: [
+            { id: 'cash', label: 'Dinheiro' },
+            { id: 'credit_card', label: 'Cartão de crédito' },
+            { id: 'debit_card', label: 'Cartão de débito' },
+            { id: 'food_voucher', label: 'Vale-alimentação' },
+            { id: 'meal_voucher', label: 'Vale-refeição' },
+            { id: 'pix', label: 'PIX' }
+        ],
         // Estado da impressora (spec 039). Bloqueio nunca impede criar pedido — a regra
         // dura do roadmap diz que falha de impressora não invalida pedido.
         printerBlocked: false,
@@ -91,9 +107,12 @@ function cashierApp() {
                 GF.api('/api/menu'),
                 GF.api('/api/orders/next-number').catch(() => null),
                 // Sem o teto, a tela segue com o padrão (100%): o servidor valida de novo.
-                GF.discount.loadMax().catch(() => null)
+                GF.api('/api/settings/discount').catch(() => null)
             ]);
-            if (maxDiscount !== null) this.maxDiscount = maxDiscount;
+            if (maxDiscount !== null) {
+                this.maxDiscount = Math.round(Number(maxDiscount.discount_max_percent) * 100);
+                this.paymentRequired = maxDiscount.payment_required === true;
+            }
             this.categories = this.sortPratoDoDiaFirst([...new Set(menu.map(c => c.category_name))]);
             this.menu = this.sortMenuPratoDoDiaFirst(menu);
             if (next && this.orderNumberAuto) {
@@ -114,6 +133,55 @@ function cashierApp() {
                 this.startPrinterWatch();
                 this.loading = false;
             }
+            // Em segundo plano: um serviço fiscal lento só atrasa o switch, nunca o caixa.
+            GF.api('/api/fiscal/enabled')
+                .then(data => { this.fiscalAvailable = data.enabled === true; })
+                .catch(() => { this.fiscalAvailable = false; });
+        },
+
+        saveFiscalChoice() {
+            try { localStorage.setItem('cashierFiscalRequested', this.fiscalRequested ? '1' : '0'); } catch (_) {}
+        },
+
+        // ── Pagamento (spec 092) — mesmas regras do PricingService::paymentChange() ──
+        get totalCents() {
+            return Math.round(this.total * 100);
+        },
+
+        get paidCents() {
+            return this.payments.reduce((sum, p) => sum + (GF.discount.parse(p.amountText) ?? 0), 0);
+        },
+
+        get paymentNeeded() {
+            return this.paymentRequired || (this.fiscalAvailable && this.fiscalRequested);
+        },
+
+        // Texto do problema, ou null quando dá para confirmar.
+        get paymentError() {
+            if (this.payments.length === 0) {
+                return this.paymentNeeded ? 'Informe a forma de pagamento.' : null;
+            }
+            if (this.payments.some(p => !GF.discount.parse(p.amountText))) return 'Informe o valor de cada forma de pagamento.';
+            if (this.paidCents < this.totalCents) return 'O pagamento não cobre o total do pedido.';
+            const cash = this.payments.filter(p => p.method === 'cash')
+                .reduce((sum, p) => sum + GF.discount.parse(p.amountText), 0);
+            if (this.paidCents - this.totalCents > cash) return 'Só pagamento em dinheiro pode ter troco.';
+            return null;
+        },
+
+        paymentLabel(method) {
+            return (this.PAYMENT_METHODS.find(m => m.id === method) || {}).label || method;
+        },
+
+        // Nova forma já com o que falta pagar.
+        addPayment(method) {
+            const missing = Math.max(0, this.totalCents - this.paidCents);
+            this.payments.push({ uid: this.nextUid++, method, amountText: missing ? GF.discount.money(missing) : '' });
+            this.paymentAdding = false;
+        },
+
+        removePayment(index) {
+            this.payments.splice(index, 1);
         },
 
         // Menu filtrado pela categoria selecionada e pela busca por nome
@@ -494,6 +562,8 @@ function cashierApp() {
                 this.showMessage('Revise o desconto marcado em vermelho antes de enviar.', 'warning');
                 return;
             }
+            this.payments = [];
+            this.paymentAdding = false;
             this.confirmingOrder = true;
         },
 
@@ -526,6 +596,10 @@ function cashierApp() {
                     order_number: this.orderNumberAuto ? undefined : this.orderNumber,
                     customer_name: this.customerName || undefined,
                     print_ticket: this.printTicket,
+                    fiscal_requested: this.fiscalAvailable && this.fiscalRequested,
+                    payments: this.payments.length
+                        ? this.payments.map(p => ({ method: p.method, amount: (GF.discount.parse(p.amountText) / 100).toFixed(2) }))
+                        : undefined,
                     items: this.selectedItems.map(i => ({
                         id: i.id,
                         quantity: i.quantity,

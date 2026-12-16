@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Validators;
 
+use App\Models\OrderPayment;
 use Valitron\Validator;
 
 class OrderValidator
@@ -19,6 +20,8 @@ class OrderValidator
     // Item discount (spec 058).
     private const DISCOUNT_TYPES = ['percent', 'fixed'];
     private const MAX_FIXED_DISCOUNT_CENTS = 9_999_999;
+    // Order payment (spec 092).
+    private const MAX_PAYMENTS = 10;
 
     private Validator $v;
 
@@ -82,7 +85,53 @@ class OrderValidator
             }
             return true;
         }, 'items');
+        // Checked directly, not as Valitron rules: those skip an empty value ([] or null).
+        if (array_key_exists('payments', $data) && !self::validPaymentsShape($data['payments'], 1)) {
+            $this->v->error('payments', 'Pagamento inválido.');
+        }
+        if (array_key_exists('fiscal_requested', $data) && !is_bool($data['fiscal_requested'])) {
+            $this->v->error('fiscal_requested', 'fiscal_requested deve ser true ou false.');
+        }
         return $this->v->validate();
+    }
+
+    /** PUT /api/orders/{id}/payment (spec 092): payments required, [] clears it. */
+    public function validatePaymentUpdate(array $data): bool
+    {
+        $this->v = new Validator($data);
+        if (!array_key_exists('payments', $data) || !self::validPaymentsShape($data['payments'], 0)) {
+            $this->v->error('payments', 'Pagamento inválido.');
+        }
+        return $this->v->validate();
+    }
+
+    /**
+     * Shape of an order's payment list (spec 092): $min to 10 entries of
+     * {method, amount}, method one of NF-F7's six, amount positive with at
+     * most 2 decimals. Whether it covers the total is a business rule
+     * (PricingService::paymentChange()).
+     */
+    public static function validPaymentsShape(mixed $payments, int $min): bool
+    {
+        if (!is_array($payments) || !array_is_list($payments)) {
+            return false;
+        }
+        if (count($payments) < $min || count($payments) > self::MAX_PAYMENTS) {
+            return false;
+        }
+        foreach ($payments as $payment) {
+            if (!is_array($payment) || !isset($payment['method'], $payment['amount'])) {
+                return false;
+            }
+            if (!in_array($payment['method'], OrderPayment::METHODS, true)) {
+                return false;
+            }
+            $cents = self::positiveHundredths($payment['amount']);
+            if ($cents === null || $cents > self::MAX_FIXED_DISCOUNT_CENTS) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public function validateOrderUpdate(array $data): bool
@@ -163,10 +212,23 @@ class OrderValidator
         if (!in_array($discount['type'], self::DISCOUNT_TYPES, true)) {
             return false;
         }
-        $value = $discount['value'];
+        $hundredths = self::positiveHundredths($discount['value']);
+        if ($hundredths === null) {
+            return false;
+        }
+        $max = $discount['type'] === 'percent' ? 10000 : self::MAX_FIXED_DISCOUNT_CENTS;
+        return $hundredths <= $max;
+    }
+
+    /**
+     * A positive decimal with at most 2 places (number or numeric string, no
+     * exponent, sign or comma) in integer hundredths, or null.
+     */
+    private static function positiveHundredths(mixed $value): ?int
+    {
         if (is_float($value)) {
             if (!is_finite($value)) {
-                return false;
+                return null;
             }
             // JSON 12.5 arrives as a float; its shortest representation is what was typed.
             $value = (string) $value;
@@ -174,14 +236,10 @@ class OrderValidator
             $value = (string) $value;
         }
         if (!is_string($value) || preg_match('/^\d{1,8}(\.\d{1,2})?$/', $value) !== 1) {
-            return false;
+            return null;
         }
         $hundredths = (int) round(((float) $value) * 100);
-        if ($hundredths <= 0) {
-            return false;
-        }
-        $max = $discount['type'] === 'percent' ? 10000 : self::MAX_FIXED_DISCOUNT_CENTS;
-        return $hundredths <= $max;
+        return $hundredths > 0 ? $hundredths : null;
     }
 
     /**

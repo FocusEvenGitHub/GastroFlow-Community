@@ -151,4 +151,41 @@ class Nff7ClientTest extends TestCase
         $this->assertStringNotContainsString(self::KEY, $body);
         $this->assertSame([], $this->log->getRecords());
     }
+
+    /** Spec 092 AC13: the cashier's public route answers only the boolean. */
+    #[DataProvider('enabledCases')]
+    public function testEnabledRouteIsOnlyABoolean(bool $configured, array|\Throwable $reply, bool $expected): void
+    {
+        if ($configured) {
+            $this->configure();
+        }
+        $response = (new FiscalController($this->client($reply)))->enabled(
+            (new ServerRequestFactory())->createServerRequest('GET', '/api/fiscal/enabled'),
+            (new ResponseFactory())->createResponse()
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(['enabled' => $expected], json_decode((string) $response->getBody(), true));
+    }
+
+    /** @return array<string, array{bool, array{status: int, body: string}|\Throwable, bool}> */
+    public static function enabledCases(): array
+    {
+        return [
+            'connected' => [true, ['status' => 200, 'body' => self::PONG], true],
+            'not configured' => [false, ['status' => 200, 'body' => self::PONG], false],
+            'unreachable' => [true, new \RuntimeException('down'), false],
+            'key rejected' => [true, ['status' => 401, 'body' => ''], false],
+        ];
+    }
+
+    public function testIsConfiguredNeedsBothVariablesAndMakesNoRequest(): void
+    {
+        $this->assertFalse($this->client()->isConfigured());
+        $this->configure(key: null);
+        $this->assertFalse($this->client()->isConfigured());
+        $this->configure();
+        $this->assertTrue($this->client()->isConfigured());
+        $this->assertSame([], $this->calls);
+    }
 }

@@ -29,6 +29,7 @@ abstract class IntegrationTestCase extends TestCase
 
     /** Tables cleared between tests. Order matters: children before parents (FKs). */
     private const VOLATILE_TABLES = [
+        'order_payments', // spec 092
         'order_item_components',
         'order_items',
         'orders',

@@ -76,6 +76,12 @@ class SettingsValidator
             $this->v->rule('in', 'print_logo', ['0', '1'], true)->message('print_logo deve ser "0" ou "1"');
         }
 
+        // "Exigir forma de pagamento no caixa" (spec 092): só '1' ou '0', como print_logo.
+        if (array_key_exists('payment_required', $settings)) {
+            $this->v->rule('required', 'payment_required');
+            $this->v->rule('in', 'payment_required', ['0', '1'], true)->message('payment_required deve ser "0" ou "1"');
+        }
+
         return $this->v->validate();
     }
 

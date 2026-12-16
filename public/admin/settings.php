@@ -122,6 +122,25 @@ $extraHead = '<style>
                 </div>
             </div>
         </div>
+
+        <!-- Forma de pagamento no caixa (spec 092) -->
+        <div class="col-md-6 mb-4">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-money-bill-wave me-2"></i>Pagamento no caixa</h5>
+                </div>
+                <div class="card-body">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="paymentRequired"
+                               x-model="form.payment_required">
+                        <label class="form-check-label" for="paymentRequired">Exigir forma de pagamento no caixa</label>
+                    </div>
+                    <small class="text-muted d-block mt-1">
+                        Ligado, o caixa só envia o pedido depois de informar como ele foi pago.
+                    </small>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Nota fiscal (spec 084): só existe na instalação com o NF-F7 configurado -->

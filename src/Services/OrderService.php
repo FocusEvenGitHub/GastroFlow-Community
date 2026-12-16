@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Repositories\OrderRepository;
+use App\InvalidPaymentException;
 use App\Models\Order;
 
 class OrderService
@@ -14,19 +15,22 @@ class OrderService
     private JobService $jobService;
     private EventPublisher $events;
     private AuditLogger $auditLogger;
+    private Nff7Client $fiscal;
 
     public function __construct(
         OrderRepository $orderRepo,
         PrintService $printService,
         JobService $jobService,
         EventPublisher $events,
-        AuditLogger $auditLogger
+        AuditLogger $auditLogger,
+        Nff7Client $fiscal
     ) {
         $this->orderRepo = $orderRepo;
         $this->printService = $printService;
         $this->jobService = $jobService;
         $this->events = $events;
         $this->auditLogger = $auditLogger;
+        $this->fiscal = $fiscal;
     }
 
     public function getOrders(string $status, ?string $date = null): array
@@ -36,6 +40,7 @@ class OrderService
 
     public function createOrder(array $data): Order
     {
+        $this->checkPaymentRequirements($data);
         $order = $this->orderRepo->createOrder($data);
         $this->auditCashierDiscounts($order);
 
@@ -55,6 +60,39 @@ class OrderService
         $this->events->publish('order.created', ['order_id' => $order->id]);
 
         return $order;
+    }
+
+    /**
+     * Spec 092: "Nota fiscal" needs NF-F7 configured (configuration only, so
+     * creating an order never waits on NF-F7) and a payment. The Admin's
+     * payment_required setting is checked in OrderRepository::createOrder().
+     */
+    private function checkPaymentRequirements(array $data): void
+    {
+        if (($data['fiscal_requested'] ?? false) !== true) {
+            return;
+        }
+        if (!$this->fiscal->isConfigured()) {
+            throw new InvalidPaymentException('A nota fiscal não está disponível neste sistema.', 'FISCAL_DISABLED');
+        }
+        if (empty($data['payments'])) {
+            throw new InvalidPaymentException('Para emitir nota fiscal, informe a forma de pagamento.', 'PAYMENT_REQUIRED');
+        }
+    }
+
+    /**
+     * Replace an order's payment (spec 092 FR4/FR6).
+     *
+     * @return array<string, mixed>|null the new payment payload, null when cleared
+     */
+    public function replacePayment(int $orderId, array $payments): ?array
+    {
+        $change = $this->orderRepo->replacePayment($orderId, $payments);
+        if ($change['old'] !== $change['new']) {
+            $this->auditLogger->record('order.payment_changed', 'order', $orderId, $change);
+        }
+        $this->events->publish('order.updated', ['order_id' => $orderId]);
+        return $this->orderRepo->getPayment($orderId);
     }
 
     public function completeOrder(int $id): void

@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado
+
+### Novidades
+- **Forma de pagamento no caixa**: a janela "Confirmar pedido" ganha a seção "Pagamento", opcional. O caixa escolhe Dinheiro, Cartão de crédito, Cartão de débito, Vale-alimentação, Vale-refeição ou PIX, e pode dividir em mais de uma forma. O valor já vem com o que falta pagar, e em dinheiro o caixa digita o valor recebido e vê o troco. O pedido só é enviado se o pagamento cobrir o total, e só dinheiro pode ter troco. Em Admin › Configurações, "Exigir forma de pagamento no caixa" (desligado ao atualizar) torna o pagamento obrigatório. O pagamento pode ser trocado depois pela API (`PUT /api/orders/{id}/payment`), com registro no histórico do Admin. Ao lado de "Imprimir" aparece o switch **"Nota fiscal"**, só quando o serviço fiscal NF-F7 está conectado: ele começa desligado, lembra a escolha naquele computador e exige o pagamento. Por enquanto ele só marca o pedido, e nenhuma nota é emitida ainda. Criar o pedido não depende do NF-F7. A migration `024_order_payments.sql` cria a tabela dos pagamentos; os pedidos antigos ficam "sem pagamento informado". Rode `bin/migrate` (em produção, o serviço `migrate` faz isso) (spec 092).
+
 ## v2.0.1 (2026-12-14) — "Aparece na Cozinha" e mensagem do único item do pedido
 
 Primeira versão de manutenção da 2.0, com trabalho pedido pelo cliente. **Traz uma migration nova (`023_menu_item_show_in_kitchen.sql`)**: em produção, o serviço `migrate` aplica sozinho; em desenvolvimento, rode `bin/migrate`.

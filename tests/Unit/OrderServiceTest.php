@@ -10,6 +10,7 @@ use App\Repositories\OrderRepository;
 use App\Services\AuditLogger;
 use App\Services\EventPublisher;
 use App\Services\JobService;
+use App\Services\Nff7Client;
 use App\Services\OrderService;
 use App\Services\PrintService;
 use PHPUnit\Framework\TestCase;
@@ -50,7 +51,7 @@ class OrderServiceTest extends TestCase
             ->method('publish')
             ->with('order.created', ['order_id' => 42]);
 
-        $service = new OrderService($orderRepo, $printService, $jobService, $events, $this->createMock(AuditLogger::class));
+        $service = new OrderService($orderRepo, $printService, $jobService, $events, $this->createMock(AuditLogger::class), $this->createMock(Nff7Client::class));
 
         $result = $service->createOrder($data);
 
@@ -75,7 +76,8 @@ class OrderServiceTest extends TestCase
             $this->createMock(PrintService::class),
             $this->createMock(JobService::class),
             $events,
-            $this->createMock(AuditLogger::class)
+            $this->createMock(AuditLogger::class),
+            $this->createMock(Nff7Client::class)
         );
 
         $service->completeOrder(1);
@@ -107,7 +109,8 @@ class OrderServiceTest extends TestCase
             $this->createMock(PrintService::class),
             $this->createMock(JobService::class),
             $this->createMock(EventPublisher::class),
-            $this->createMock(AuditLogger::class)
+            $this->createMock(AuditLogger::class),
+            $this->createMock(Nff7Client::class)
         );
 
         // Spec 090: a mensagem precisa dizer como trocar o item, não só mandar cancelar.

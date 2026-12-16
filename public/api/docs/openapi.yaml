@@ -70,6 +70,12 @@ paths:
         um desconto que fere uma regra (acima do valor do item, acima do teto do
         Admin, desconto desativado) rejeita o pedido inteiro com 400
         INVALID_DISCOUNT, sem consumir número de senha.
+        Pagamento (spec 092): `payments` opcional; o servidor calcula o troco.
+        400 INVALID_PAYMENT (não cobre o total, troco sem dinheiro ou acima de
+        R$ 300.000,00), 400 PAYMENT_REQUIRED (sem `payments` com
+        `payment_required` ligado no Admin, ou com `fiscal_requested`) e 400
+        FISCAL_DISABLED (`fiscal_requested` sem o serviço fiscal configurado),
+        todos sem criar o pedido nem consumir número de senha.
       operationId: createOrder
       tags:
         - Pedidos
@@ -163,6 +169,80 @@ paths:
         "409":
           description: Pedido cancelado (ORDER_CANCELLED)
 
+  /api/orders/{id}/payment:
+    put:
+      summary: Trocar o pagamento do pedido
+      description: >-
+        Substitui as formas de pagamento (spec 092), conferidas contra o total
+        atual do pedido (que pode ter mudado no Editar Pedido da Cozinha).
+        `payments: []` apaga o pagamento. Grava `order.payment_changed` no
+        histórico quando muda e publica `order.updated`.
+      operationId: updateOrderPayment
+      tags:
+        - Pedidos
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payments]
+              properties:
+                payments:
+                  type: array
+                  maxItems: 10
+                  items:
+                    $ref: "#/components/schemas/PaymentInput"
+      responses:
+        "200":
+          description: Pagamento trocado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  payment:
+                    allOf:
+                      - $ref: "#/components/schemas/OrderPayment"
+                    nullable: true
+        "400":
+          description: VALIDATION_FAILED (formato) ou INVALID_PAYMENT (regra)
+        "404":
+          description: Pedido não encontrado
+        "409":
+          description: Pedido cancelado (ORDER_CANCELLED)
+
+  /api/fiscal/enabled:
+    get:
+      summary: Nota fiscal disponível no caixa
+      description: >-
+        Público (spec 092): o caixa usa para mostrar o switch "Nota fiscal".
+        true só quando o serviço fiscal (NF-F7) está configurado e responde.
+        Devolve só o booleano; endereço, chave e motivo de falha ficam na rota
+        de administrador /api/admin/fiscal/status.
+      operationId: fiscalEnabled
+      tags:
+        - Pedidos
+      responses:
+        "200":
+          description: Sempre 200, mesmo com o serviço fiscal fora do ar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                    example: false
+
   /api/settings/discount:
     get:
       summary: Teto do desconto por item
@@ -186,6 +266,10 @@ paths:
                     minimum: 0
                     maximum: 100
                     example: 100
+                  payment_required:
+                    type: boolean
+                    description: Admin › "Exigir forma de pagamento no caixa" (spec 092)
+                    example: false
 
   /api/admin/reports/discounts:
     get:
@@ -1103,6 +1187,58 @@ components:
           format: date-time
           description: Mesmo instante em ISO 8601 com offset — use este para cálculos de tempo
           example: "2026-09-13T12:00:00-03:00"
+        payment:
+          allOf:
+            - $ref: "#/components/schemas/OrderPayment"
+          nullable: true
+          description: Pagamento do pedido (spec 092), ou null quando não informado
+        fiscal_requested:
+          type: boolean
+          description: O caixa ligou "Nota fiscal" neste pedido (spec 092). Por enquanto só registra.
+
+    OrderPayment:
+      type: object
+      description: Valores em centavos, inteiros.
+      properties:
+        methods:
+          type: array
+          items:
+            type: object
+            properties:
+              method:
+                type: string
+                enum: [cash, credit_card, debit_card, food_voucher, meal_voucher, pix]
+              amount:
+                type: number
+                example: 50.00
+        paid_cents:
+          type: integer
+          example: 5000
+        change_cents:
+          type: integer
+          example: 1250
+        total_cents:
+          type: integer
+          description: Total atual do pedido
+          example: 3750
+        balance_cents:
+          type: integer
+          description: Total − pago. Positivo quando o total subiu depois do pagamento.
+          example: -1250
+
+    PaymentInput:
+      type: object
+      required: [method, amount]
+      properties:
+        method:
+          type: string
+          enum: [cash, credit_card, debit_card, food_voucher, meal_voucher, pix]
+        amount:
+          description: Em reais, positivo, até 2 casas decimais (em dinheiro, o valor recebido)
+          oneOf:
+            - type: number
+            - type: string
+          example: 50.00
 
     CreateOrderInput:
       type: object
@@ -1125,6 +1261,17 @@ components:
           type: string
           description: Nome do cliente (opcional)
           example: João Silva
+        payments:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Formas de pagamento (spec 092), opcional. O servidor calcula o troco.
+          items:
+            $ref: "#/components/schemas/PaymentInput"
+        fiscal_requested:
+          type: boolean
+          default: false
+          description: Switch "Nota fiscal" do caixa (spec 092). Exige `payments` e o serviço fiscal configurado.
         items:
           type: array
           minItems: 1

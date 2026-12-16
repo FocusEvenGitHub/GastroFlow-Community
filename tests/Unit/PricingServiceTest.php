@@ -110,4 +110,54 @@ class PricingServiceTest extends TestCase
 
         $this->assertSame(0.0, $total->toReais());
     }
+
+    // ── Payment (spec 092) ──
+
+    /** @param list<array{0: string, 1: int}> $entries */
+    private function change(int $totalCents, array $entries): int
+    {
+        $payments = array_map(fn ($e) => ['method' => $e[0], 'amount' => Money::fromCents($e[1])], $entries);
+        return $this->pricing->paymentChange(Money::fromCents($totalCents), $payments)->getCents();
+    }
+
+    public function testCashAboveTheTotalGivesChange(): void
+    {
+        $this->assertSame(1250, $this->change(3750, [['cash', 5000]]));
+    }
+
+    public function testExactSplitPaymentHasNoChange(): void
+    {
+        $this->assertSame(0, $this->change(3750, [['pix', 2000], ['meal_voucher', 1750]]));
+    }
+
+    public function testChangeUpToTheCashPartIsAccepted(): void
+    {
+        $this->assertSame(250, $this->change(3750, [['pix', 3000], ['cash', 1000]]));
+    }
+
+    /** @return array<string, array{0: int, 1: list<array{0: string, 1: int}>, 2: string}> */
+    public static function invalidPayments(): array
+    {
+        return [
+            'below the total' => [3750, [['debit_card', 3000]], 'não cobre o total'],
+            'excess without cash' => [3750, [['credit_card', 5000]], 'Só pagamento em dinheiro'],
+            'cash too small to cover' => [3750, [['pix', 3000], ['cash', 500]], 'não cobre o total'],
+            'change above the cash part' => [3750, [['pix', 3800], ['cash', 100]], 'Só pagamento em dinheiro'],
+            'change above R$ 300.000,00' => [100, [['cash', 30_000_101]], 'R$ 300.000,00'],
+        ];
+    }
+
+    /** @param list<array{0: string, 1: int}> $entries */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidPayments')]
+    public function testInvalidPaymentIsRejected(int $totalCents, array $entries, string $message): void
+    {
+        $this->expectException(\App\InvalidPaymentException::class);
+        $this->expectExceptionMessage($message);
+        $this->change($totalCents, $entries);
+    }
+
+    public function testChangeOfExactlyR300000IsAccepted(): void
+    {
+        $this->assertSame(30_000_000, $this->change(100, [['cash', 30_000_100]]));
+    }
 }

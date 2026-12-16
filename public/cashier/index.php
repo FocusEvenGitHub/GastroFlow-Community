@@ -147,6 +147,14 @@
                         <i class="fas fa-info-circle text-muted ms-1" title="Desligue para não enviar o pedido à impressora"></i>
                     </label>
                 </div>
+                <!-- Nota fiscal (spec 092): só aparece com o serviço fiscal conectado -->
+                <div class="form-check form-switch print-switch mb-0" x-show="fiscalAvailable" style="display: none"
+                     title="Quando ligado, o pedido é marcado para nota fiscal e precisa da forma de pagamento">
+                    <input class="form-check-input" type="checkbox" id="fiscalToggle" x-model="fiscalRequested" @change="saveFiscalChoice()">
+                    <label class="form-check-label small" for="fiscalToggle">
+                        <i class="fas fa-file-invoice text-secondary me-1"></i>Nota fiscal
+                    </label>
+                </div>
             </div>
         </div>
 
@@ -580,10 +588,50 @@
                         <strong>Total:</strong>
                         <strong class="h5 text-success">R$ <span x-text="total.toFixed(2)"></span></strong>
                     </div>
+
+                    <!-- Pagamento (spec 092) -->
+                    <div class="mt-3 pt-2 border-top" data-testid="payment-section">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong><i class="fas fa-money-bill-wave text-secondary me-1"></i>Pagamento</strong>
+                            <small class="text-muted" x-show="!paymentNeeded">opcional</small>
+                        </div>
+                        <template x-for="(payment, pIndex) in payments" :key="payment.uid">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="flex-grow-1" x-text="paymentLabel(payment.method)"></span>
+                                <div class="input-group input-group-sm" style="max-width: 11rem">
+                                    <span class="input-group-text">R$</span>
+                                    <input type="text" inputmode="decimal" class="form-control" x-model="payment.amountText"
+                                           :aria-label="payment.method === 'cash' ? 'Valor recebido' : 'Valor'"
+                                           :placeholder="payment.method === 'cash' ? 'Valor recebido' : 'Valor'">
+                                </div>
+                                <button class="btn btn-sm btn-outline-danger" @click="removePayment(pIndex)" title="Tirar esta forma">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </template>
+                        <div x-show="payments.length === 0 || paymentAdding">
+                            <div class="small text-muted mb-1" x-show="payments.length > 0">Outra forma:</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <template x-for="method in PAYMENT_METHODS" :key="method.id">
+                                    <button class="btn btn-sm btn-outline-primary" @click="addPayment(method.id)" x-text="method.label"></button>
+                                </template>
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-link px-0" x-show="payments.length > 0 && !paymentAdding && payments.length < 10"
+                                @click="paymentAdding = true">
+                            <i class="fas fa-plus me-1"></i>Adicionar outra forma
+                        </button>
+                        <div class="d-flex justify-content-between small mt-1" x-show="payments.length > 0">
+                            <span>Pago: R$ <span x-text="GF.discount.money(paidCents)"></span></span>
+                            <span x-show="paidCents < totalCents" class="text-danger">Falta: R$ <span x-text="GF.discount.money(totalCents - paidCents)"></span></span>
+                            <span x-show="paidCents > totalCents" class="fw-bold" data-testid="change">Troco: R$ <span x-text="GF.discount.money(paidCents - totalCents)"></span></span>
+                        </div>
+                        <div class="small text-danger mt-1" x-show="paymentError" x-text="paymentError"></div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-outline-secondary" @click="closeConfirmModal()">Voltar</button>
-                    <button class="btn btn-success" @click="confirmAndSubmit()" :disabled="submitting">
+                    <button class="btn btn-success" @click="confirmAndSubmit()" :disabled="submitting || paymentError !== null">
                         <span x-show="!submitting"><i class="fas fa-paper-plane me-2"></i>Confirmar e enviar</span>
                         <span x-show="submitting"><span class="spinner-border spinner-border-sm me-2"></span>Enviando...</span>
                     </button>

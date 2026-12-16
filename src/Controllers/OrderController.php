@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use App\ApiResponse;
 use App\InvalidDiscountException;
+use App\InvalidPaymentException;
 use App\OrderCancelledException;
 use App\Services\AuditLogger;
 use App\Services\OrderService;
@@ -51,6 +52,9 @@ class OrderController
             $payload = ['success' => true, 'id' => $order->id, 'message' => 'Order created'];
             $response->getBody()->write(json_encode($payload));
             return $response->withStatus(201)->withHeader('Content-Type', 'application/json');
+        } catch (InvalidPaymentException $e) {
+            // Payment rule (spec 092): INVALID_PAYMENT, PAYMENT_REQUIRED or FISCAL_DISABLED.
+            return ApiResponse::error($response, 400, $e->errorCode, $e->getMessage());
         } catch (InvalidDiscountException $e) {
             // Item discount breaks a business rule (spec 058). Caught before the
             // generic DomainException it extends.
@@ -67,6 +71,30 @@ class OrderController
             // Unique constraint violation — order_number already used for this business_date
             return ApiResponse::error($response, 409, 'ORDER_NUMBER_TAKEN', 'Número da senha já utilizado hoje. Peça um novo número.');
         }
+    }
+
+    /** PUT /api/orders/{id}/payment (spec 092): replaces the payment; [] clears it. */
+    public function updatePayment(Request $request, Response $response, array $args): Response
+    {
+        $id = (int)$args['id'];
+        $data = $request->getParsedBody() ?? [];
+
+        if (!$this->validator->validatePaymentUpdate($data)) {
+            $errors = $this->validator->errors();
+            return ApiResponse::error($response, 400, 'VALIDATION_FAILED', 'Validation failed', ['messages' => $errors]);
+        }
+
+        try {
+            $payment = $this->orderService->replacePayment($id, $data['payments']);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return ApiResponse::error($response, 404, 'ORDER_NOT_FOUND', 'Pedido não encontrado');
+        } catch (OrderCancelledException $e) {
+            return ApiResponse::error($response, 409, 'ORDER_CANCELLED', $e->getMessage());
+        } catch (InvalidPaymentException $e) {
+            return ApiResponse::error($response, 400, $e->errorCode, $e->getMessage());
+        }
+        $response->getBody()->write(json_encode(['success' => true, 'payment' => $payment]));
+        return $response->withHeader('Content-Type', 'application/json');
     }
 
     public function nextNumber(Request $request, Response $response): Response

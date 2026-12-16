@@ -69,6 +69,9 @@ class Routes
             $group->post('/orders/{id}/uncomplete', [OrderController::class, 'uncomplete']);
             $group->post('/orders/{id}/cancel', [OrderController::class, 'cancel']);
             $group->get('/orders/next-number', [OrderController::class, 'nextNumber']);
+            $group->put('/orders/{id}/payment', [OrderController::class, 'updatePayment']);
+            // Público, só um booleano: o caixa decide se mostra o switch "Nota fiscal" (spec 092).
+            $group->get('/fiscal/enabled', [FiscalController::class, 'enabled']);
             $group->get('/kitchen/food-summary', [KitchenController::class, 'foodCategorySummary']);
             // Teto do desconto por item (spec 058) — público pelo mesmo motivo de /menu.
             $group->get('/settings/discount', [SettingsController::class, 'discountSettings']);

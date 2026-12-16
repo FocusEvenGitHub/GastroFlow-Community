@@ -9,8 +9,10 @@ use App\Models\OrderItem;
 use App\Models\OrderItemComponent;
 use App\Models\MenuItem;
 use App\Models\OrderNumberCounter;
+use App\Models\OrderPayment;
 use App\Models\Setting;
 use App\InvalidDiscountException;
+use App\InvalidPaymentException;
 use App\Money;
 use App\OrderCancelledException;
 use App\Services\PricingService;
@@ -37,7 +39,7 @@ class OrderRepository
         // latter wraps an indexed column in DATE(...), which MySQL can't use
         // an index to satisfy — business_date is the same concept as a plain,
         // already-indexed column (spec 019's uniq_order_number_per_day).
-        $query = Order::with(['items.menuItem.category', 'items.components'])->where('business_date', $date);
+        $query = Order::with(['items.menuItem.category', 'items.components', 'payments'])->where('business_date', $date);
         if ($status === 'all') {
             $query->orderBy('created_at', 'desc');
         } else {
@@ -81,8 +83,102 @@ class OrderRepository
                 'created_at_iso' => $order->created_at->toIso8601String(),
                 'updated_at'    => $order->updated_at->toDateTimeString(),
                 'items'         => $items,
+                'payment'       => $order instanceof Order ? $this->paymentPayload($order) : null,
+                'fiscal_requested' => (bool) $order->getAttribute('fiscal_requested'),
             ];
         })->all();
+    }
+
+    /**
+     * An order's payment as the API shows it (spec 092), or null when not
+     * informed. balance_cents is total − paid: positive when a kitchen edit
+     * raised the total after payment.
+     *
+     * @return array{methods: list<array{method: string, amount: float}>, paid_cents: int, change_cents: int, total_cents: int, balance_cents: int}|null
+     */
+    private function paymentPayload(Order $order): ?array
+    {
+        $payments = $order->payments->sortBy('id')->values();
+        if ($payments->isEmpty()) {
+            return null;
+        }
+        $paid = Money::zero();
+        foreach ($payments as $payment) {
+            $paid = $paid->plus(Money::fromReais($payment->amount));
+        }
+        $total = $this->orderTotal($order);
+        return [
+            'methods'       => $payments->map(fn ($p) => [
+                'method' => (string) $p->method,
+                'amount' => (float) $p->amount,
+            ])->values()->all(),
+            'paid_cents'    => $paid->getCents(),
+            'change_cents'  => Money::fromReais($order->change_amount ?? 0)->getCents(),
+            'total_cents'   => $total->getCents(),
+            'balance_cents' => $total->minus($paid)->getCents(),
+        ];
+    }
+
+    /** Current total of a stored order, from its lines (spec 092). */
+    private function orderTotal(Order $order): Money
+    {
+        return $this->pricingService->orderTotal($order->items->map(fn ($item) => $this->pricingService->lineTotal(
+            Money::fromReais($item->unit_price),
+            (int) $item->quantity,
+            Money::fromReais($item->packaging_cost),
+            Money::fromReais($item->discount_amount ?? 0)
+        )));
+    }
+
+    /**
+     * Payment entries from validated input (spec 092), amounts as Money.
+     *
+     * @return list<array{method: string, amount: Money}>
+     */
+    private static function paymentEntries(array $payments): array
+    {
+        return array_map(fn ($p) => [
+            'method' => (string) $p['method'],
+            'amount' => Money::fromReais((string) $p['amount']),
+        ], array_values($payments));
+    }
+
+    /**
+     * Replace an order's payment (spec 092 FR4), checked against its current
+     * total. [] clears it. Returns the old and new method lists, for the audit.
+     *
+     * @return array{old: list<array{method: string, amount: float}>, new: list<array{method: string, amount: float}>}
+     */
+    public function replacePayment(int $orderId, array $payments): array
+    {
+        return DB::transaction(function () use ($orderId, $payments) {
+            $order = Order::where('id', $orderId)->lockForUpdate()->firstOrFail();
+            if ($order->status === Order::STATUS_CANCELLED) {
+                throw new OrderCancelledException('Não é possível editar um pedido cancelado.');
+            }
+            $old = $order->payments->sortBy('id')->map(fn ($p) => ['method' => (string) $p->method, 'amount' => (float) $p->amount])->values()->all();
+
+            $entries = self::paymentEntries($payments);
+            $change = $entries === [] ? null : $this->pricingService->paymentChange($this->orderTotal($order), $entries);
+
+            OrderPayment::where('order_id', $orderId)->delete();
+            foreach ($entries as $entry) {
+                OrderPayment::create(['order_id' => $orderId, 'method' => $entry['method'], 'amount' => $entry['amount']->toReais()]);
+            }
+            $order->change_amount = $change?->toReais();
+            $order->save();
+
+            $new = array_map(fn ($e) => ['method' => $e['method'], 'amount' => $e['amount']->toReais()], $entries);
+            return ['old' => $old, 'new' => $new];
+        });
+    }
+
+    /** The order's payment payload as GET shows it, after a change (spec 092). */
+    public function getPayment(int $orderId): ?array
+    {
+        /** @var Order $order */
+        $order = Order::with(['items', 'payments'])->findOrFail($orderId);
+        return $this->paymentPayload($order);
     }
 
     /**
@@ -163,6 +259,7 @@ class OrderRepository
 
             $resolvedItems = [];
             $maxDiscount = null;
+            $unitFees = [];
             foreach ($data['items'] as $item) {
                 $menuItem = $menuItemsById->get((int) $item['id']);
                 if (!$menuItem) {
@@ -191,13 +288,40 @@ class OrderRepository
                     );
                 }
 
+                $diningOption = $item['dining_option'] ?? 'local';
+                // array_key_exists, not ??=: a cached null (no linked item) must not re-query.
+                if (!array_key_exists($diningOption, $unitFees)) {
+                    $unitFees[$diningOption] = $this->packagingUnitFee($diningOption);
+                }
+                $packagingCost = $this->pricingService->packagingFeeFor($diningOption, (int) $item['quantity'], $unitFees[$diningOption]);
+
                 $resolvedItems[] = [
                     'input'      => $item,
                     'menuItem'   => $menuItem,
                     'components' => $components,
                     'unitPrice'  => $unitPrice,
                     'discount'   => $discount,
+                    'packaging'  => $packagingCost,
                 ];
+            }
+
+            // Payment (spec 092), checked against the same total the lines
+            // will have and before a ticket number is allocated, like discounts.
+            $payments = self::paymentEntries($data['payments'] ?? []);
+            if ($payments === [] && Setting::getValue('payment_required') === '1') {
+                throw new InvalidPaymentException('Informe a forma de pagamento.', 'PAYMENT_REQUIRED');
+            }
+            $change = null;
+            if ($payments !== []) {
+                $change = $this->pricingService->paymentChange(
+                    $this->pricingService->orderTotal(array_map(fn ($r) => $this->pricingService->lineTotal(
+                        $r['unitPrice'],
+                        (int) $r['input']['quantity'],
+                        $r['packaging'],
+                        $r['discount']['amount'] ?? null
+                    ), $resolvedItems)),
+                    $payments
+                );
             }
 
             $customerName = null;
@@ -219,9 +343,10 @@ class OrderRepository
                 'business_date' => $businessDate,
                 'customer_name' => $customerName,
                 'status'        => Order::STATUS_PENDING,
+                'change_amount' => $change?->toReais(),
+                'fiscal_requested' => !empty($data['fiscal_requested']),
             ]);
 
-            $unitFees = [];
             foreach ($resolvedItems as $resolved) {
                 $item = $resolved['input'];
                 $menuItem = $resolved['menuItem'];
@@ -229,12 +354,7 @@ class OrderRepository
                 $unitPrice = $resolved['unitPrice'];
                 $discount = $resolved['discount'];
                 $diningOption = $item['dining_option'] ?? 'local';
-                $quantity = (int) $item['quantity'];
-                // array_key_exists, not ??=: a cached null (no linked item) must not re-query.
-                if (!array_key_exists($diningOption, $unitFees)) {
-                    $unitFees[$diningOption] = $this->packagingUnitFee($diningOption);
-                }
-                $packagingCost = $this->pricingService->packagingFeeFor($diningOption, $quantity, $unitFees[$diningOption]);
+                $packagingCost = $resolved['packaging'];
 
                 $orderItem = OrderItem::create([
                     'order_id'       => $order->id,
@@ -259,6 +379,14 @@ class OrderRepository
                         'unit_price'    => $component['price']->toReais(),
                     ]);
                 }
+            }
+
+            foreach ($payments as $payment) {
+                OrderPayment::create([
+                    'order_id' => $order->id,
+                    'method'   => $payment['method'],
+                    'amount'   => $payment['amount']->toReais(),
+                ]);
             }
 
             return $order;

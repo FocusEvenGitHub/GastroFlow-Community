@@ -28,4 +28,17 @@ class FiscalController
 
         return $response->withHeader('Content-Type', 'application/json');
     }
+
+    /**
+     * GET /api/fiscal/enabled — public, for the cashier's "Nota fiscal" switch (spec 092).
+     *
+     * Only a boolean: the URL, key and failure details stay behind the admin route above.
+     */
+    public function enabled(Request $request, Response $response): Response
+    {
+        $status = $this->client->status();
+        $response->getBody()->write(json_encode(['enabled' => ($status['connected'] ?? false) === true]));
+
+        return $response->withHeader('Content-Type', 'application/json');
+    }
 }

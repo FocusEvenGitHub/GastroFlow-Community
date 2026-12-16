@@ -1,6 +1,8 @@
 # Changelog
 
-## Não lançado
+## v2.0.1 (2026-12-14) — "Aparece na Cozinha" e mensagem do único item do pedido
+
+Primeira versão de manutenção da 2.0, com trabalho pedido pelo cliente. **Traz uma migration nova (`023_menu_item_show_in_kitchen.sql`)**: em produção, o serviço `migrate` aplica sozinho; em desenvolvimento, rode `bin/migrate`.
 
 ### Novidades
 - **"Aparece na Cozinha" em cada item do cardápio** (issue #80): a tela da Cozinha mostrava só os itens de "Pratos Principais" e "Adicionais", então um pedido com outro item (ex.: cartela de ovos para viagem) chegava sem ele no cartão. Agora cada item tem o switch "Aparece na Cozinha" no Admin (no formulário e num botão no card, com o aviso "Fora da cozinha" quando desligado), e a cozinha aberta se atualiza sozinha quando ele muda. Ao atualizar, a migration `023_menu_item_show_in_kitchen.sql` liga os itens de Pratos Principais e Adicionais, então a tela continua igual até alguém mexer; item novo vem ligado só em Pratos Principais. Rode `bin/migrate` (em produção, o serviço `migrate` faz isso). Os resumos de pratos e ingredientes não mudam (spec 087).

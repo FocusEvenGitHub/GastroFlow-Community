@@ -1,7 +1,7 @@
 # GastroFlow Community Roadmap
 
-> **Current version:** v2.0.0
-> **Current milestone:** Community 2.x maintenance (`v2.0.0` released; the Verification Matrix closed by spec 086)
+> **Current version:** v2.0.1
+> **Current milestone:** Community 2.x maintenance (`v2.0.1` released; the Verification Matrix closed by spec 086)
 > **Edition:** GastroFlow Community
 > **Scope:** Self-hosted restaurant management for a single restaurant/location.
 
@@ -1720,6 +1720,15 @@ v2.1.1 — regression fix
 Community may continue evolving, but stability takes priority over rapid feature expansion.
 
 *(Updated 2026-11-16, spec 083: the example above used to read `v2.1.0 — Fiscal / NFC-e`, and this paragraph announced it as the first 2.x feature milestone. That milestone was retired — see the next section.)*
+
+## v2.0.1 — client work
+
+**Status: Released.** Tagged `v2.0.1` (2026-12-14), documented in `CHANGELOG.md`. It is a patch number because this is client work, not a milestone: `2.1` stays reserved for the fiscal area (see below).
+
+- Per-item "Aparece na Cozinha" switch in the Admin, with migration `023_menu_item_show_in_kitchen.sql` (spec 087, issue #80, PR #84).
+- Repository links point to `FocusEvenGitHub/GastroFlow-Community` (spec 088, PR #85).
+- Clearer message when the kitchen removes an order's only item (spec 090, PR #86).
+- `composer audit` ignores the two Carbon 2 advisories until Illuminate is upgraded (spec 091, PR #87).
 
 ---
 
